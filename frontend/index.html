@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Traffic Negotiation System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Exo+2:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #060b14;
+      --panel:     #0b1526;
+      --card:      #0f1e33;
+      --border:    #1a3050;
+      --cyan:      #00e5ff;
+      --cyan-dim:  #00a8bf;
+      --green:     #00ff88;
+      --red:       #ff1744;
+      --orange:    #ff9800;
+      --yellow:    #ffe600;
+      --text:      #ccd6f6;
+      --text-dim:  #6a8caf;
+      --font-head: 'Orbitron', monospace;
+      --font-body: 'Exo 2', sans-serif;
+    }
+
+    html, body {
+      height: 100%; background: var(--bg);
+      color: var(--text); font-family: var(--font-body);
+      overflow-x: hidden;
+    }
+
+    /* ── Scanline overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none; z-index: 999;
+    }
+
+    /* ── Layout ── */
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 260px 1fr 280px;
+      grid-template-areas:
+        "header header header"
+        "left   main   right"
+        "footer footer footer";
+      min-height: 100vh; gap: 0;
+    }
+
+    /* ── Header ── */
+    header {
+      grid-area: header;
+      background: linear-gradient(90deg, #060b14 0%, #0b1a30 50%, #060b14 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .header-title {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .logo {
+      width: 42px; height: 42px;
+      background: linear-gradient(135deg, var(--cyan) 0%, #0055ff 100%);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+    }
+    h1 {
+      font-family: var(--font-head);
+      font-size: 1.15rem; font-weight: 700;
+      color: var(--cyan);
+      text-shadow: 0 0 20px rgba(0,229,255,0.4);
+      letter-spacing: 2px;
+      line-height: 1.2;
+    }
+    h1 span { display: block; font-size: 0.55rem; color: var(--text-dim); letter-spacing: 3px; font-weight: 400; }
+
+    .env-selector {
+      display: flex; gap: 8px;
+    }
+    .env-btn {
+      font-family: var(--font-head); font-size: 0.65rem;
+      padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text-dim);
+      cursor: pointer; letter-spacing: 1px; transition: all .2s;
+    }
+    .env-btn:hover  { border-color: var(--cyan); color: var(--cyan); }
+    .env-btn.active { background: rgba(0,229,255,0.12); border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(0,229,255,0.2); }
+    .env-btn.rain.active   { border-color: #4fc3f7; color: #4fc3f7; background: rgba(79,195,247,0.1); box-shadow: 0 0 12px rgba(79,195,247,0.2); }
+    .env-btn.fog.active    { border-color: #b0bec5; color: #b0bec5; background: rgba(176,190,197,0.1); }
+
+    /* ── Left Panel ── */
+    .left-panel {
+      grid-area: left;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+
+    .section-title {
+      font-family: var(--font-head);
+      font-size: 0.6rem; letter-spacing: 3px;
+      color: var(--text-dim); margin-bottom: 10px;
+      padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+
+    /* Control buttons */
+    .controls { display: flex; flex-direction: column; gap: 8px; }
+
+    .btn {
+      font-family: var(--font-head); font-size: 0.7rem; letter-spacing: 2px;
+      padding: 11px 16px; border-radius: 6px;
+      border: 1px solid; cursor: pointer;
+      transition: all .2s; width: 100%;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .btn-primary {
+      background: rgba(0,229,255,0.1); border-color: var(--cyan); color: var(--cyan);
+    }
+    .btn-primary:hover { background: rgba(0,229,255,0.2); box-shadow: 0 0 20px rgba(0,229,255,0.25); }
+    .btn-primary.active { background: rgba(0,229,255,0.25); box-shadow: 0 0 25px rgba(0,229,255,0.35); }
+
+    .btn-danger {
+      background: rgba(255,23,68,0.08); border-color: rgba(255,23,68,0.5); color: #ff5983;
+    }
+    .btn-danger:hover { background: rgba(255,23,68,0.16); box-shadow: 0 0 16px rgba(255,23,68,0.2); }
+
+    .btn-warn {
+      background: rgba(255,152,0,0.08); border-color: rgba(255,152,0,0.5); color: var(--orange);
+    }
+    .btn-warn:hover { background: rgba(255,152,0,0.16); }
+
+    /* Speed slider */
+    .speed-control label {
+      display: flex; justify-content: space-between;
+      font-size: 0.72rem; color: var(--text-dim); margin-bottom: 8px;
+    }
+    .speed-control label span { color: var(--cyan); font-weight: 600; }
+    input[type=range] {
+      width: 100%; accent-color: var(--cyan);
+      height: 4px; border-radius: 2px;
+    }
+    .speed-labels { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--text-dim); margin-top: 4px; }
+
+    /* Legend */
+    .legend { display: flex; flex-direction: column; gap: 7px; }
+    .legend-item { display: flex; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--text-dim); }
+    .legend-dot {
+      width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0;
+    }
+
+    /* ── Main Canvas Area ── */
+    .main-area {
+      grid-area: main;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg);
+      padding: 24px;
+      position: relative;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      box-shadow: 0 0 60px rgba(0,229,255,0.08), 0 0 120px rgba(0,0,0,0.6);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+
+    /* Collision flash overlay */
+    .canvas-wrapper::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: rgba(255,23,68,0.0);
+      pointer-events: none;
+      transition: background 0.1s;
+      border-radius: 4px;
+    }
+    .canvas-wrapper.collision::after {
+      background: rgba(255,23,68,0.15);
+    }
+
+    /* Status bar under canvas */
+    .status-bar {
+      position: absolute; bottom: 8px; left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-head); font-size: 0.6rem;
+      letter-spacing: 2px; color: var(--text-dim);
+    }
+    .status-bar .dot {
+      display: inline-block; width: 6px; height: 6px;
+      border-radius: 50%; background: var(--text-dim);
+      margin-right: 6px; vertical-align: middle;
+    }
+    .status-bar.running .dot { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1s infinite; }
+    .status-bar.paused  .dot { background: var(--orange); }
+
+    @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.3 } }
+
+    /* ── Right Panel ── */
+    .right-panel {
+      grid-area: right;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex; flex-direction: column; gap: 16px;
+      overflow-y: auto;
+    }
+
+    /* Stat cards */
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 10px;
+      text-align: center;
+    }
+    .stat-card .val {
+      font-family: var(--font-head); font-size: 1.5rem; font-weight: 700;
+      line-height: 1; margin-bottom: 4px;
+    }
+    .stat-card .lbl {
+      font-size: 0.6rem; color: var(--text-dim); letter-spacing: 1px;
+    }
+    .stat-card.green .val { color: var(--green); text-shadow: 0 0 12px rgba(0,255,136,0.4); }
+    .stat-card.red   .val { color: var(--red);   text-shadow: 0 0 12px rgba(255,23,68,0.4); }
+    .stat-card.cyan  .val { color: var(--cyan);  text-shadow: 0 0 12px rgba(0,229,255,0.4); }
+    .stat-card.orange .val { color: var(--orange); }
+
+    /* AI info */
+    .ai-info { display: flex; flex-direction: column; gap: 7px; }
+    .ai-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem;
+    }
+    .ai-row .key { color: var(--text-dim); }
+    .ai-row .val { font-family: var(--font-head); font-size: 0.7rem; color: var(--cyan); }
+
+    /* Epsilon bar */
+    .epsilon-bar-wrap { height: 4px; background: var(--border); border-radius: 2px; margin-top: 3px; }
+    .epsilon-bar {
+      height: 100%; border-radius: 2px;
+      background: linear-gradient(90deg, var(--green), var(--cyan));
+      transition: width 0.4s;
+    }
+
+    /* Chart */
+    .chart-box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; flex-shrink: 0;
+    }
+    .chart-title {
+      font-family: var(--font-head); font-size: 0.58rem;
+      letter-spacing: 2px; color: var(--text-dim); margin-bottom: 10px;
+    }
+
+    /* ── Footer ── */
+    footer {
+      grid-area: footer;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      padding: 8px 28px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.65rem; color: var(--text-dim);
+    }
+    footer span { font-family: var(--font-head); letter-spacing: 1px; }
+
+    /* ── Notification toast ── */
+    .toast {
+      position: fixed; top: 80px; left: 50%; transform: translateX(-50%) translateY(-20px);
+      background: var(--card); border: 1px solid var(--cyan);
+      color: var(--cyan); font-family: var(--font-head);
+      font-size: 0.7rem; letter-spacing: 2px;
+      padding: 10px 22px; border-radius: 6px;
+      box-shadow: 0 0 30px rgba(0,229,255,0.3);
+      opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 1000;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--panel); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ═══════════════════ HEADER ═══════════════════ -->
+  <header>
+    <div class="header-title">
+      <div class="logo">🚦</div>
+      <h1>
+        AUTONOMOUS TRAFFIC NEGOTIATION
+        <span>AI-POWERED · DEEP Q-NETWORK · SIGNAL-FREE INTERSECTION</span>
+      </h1>
+    </div>
+    <div class="env-selector">
+      <button class="env-btn active" data-env="normal" onclick="setEnv('normal')">☀ NORMAL</button>
+      <button class="env-btn rain"   data-env="rain"   onclick="setEnv('rain')">🌧 RAIN</button>
+      <button class="env-btn fog"    data-env="fog"    onclick="setEnv('fog')">🌫 FOG</button>
+    </div>
+  </header>
+
+  <!-- ═══════════════════ LEFT PANEL ═══════════════════ -->
+  <aside class="left-panel">
+
+    <div>
+      <div class="section-title">SIMULATION CONTROL</div>
+      <div class="controls">
+        <button class="btn btn-primary" id="btnStart" onclick="toggleSim()">
+          <span id="startIcon">▶</span> <span id="startLabel">START</span>
+        </button>
+        <button class="btn btn-warn" onclick="resetSim()">
+          ↺ &nbsp;RESET SIM
+        </button>
+        <button class="btn btn-danger" onclick="fullReset()">
+          ⊗ &nbsp;RESET + AGENT
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">SIMULATION SPEED</div>
+      <div class="speed-control">
+        <label>
+          Speed Interval
+          <span id="speedLabel">100 ms</span>
+        </label>
+        <input type="range" id="speedSlider" min="20" max="400" value="100"
+               oninput="updateSpeed(this.value)">
+        <div class="speed-labels"><span>FAST</span><span>SLOW</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">VEHICLE LEGEND</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#29b6f6"></div>Car (various colors)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#e040fb;width:10px;height:14px"></div>Motorcycle</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#78909c;width:20px;height:14px"></div>Truck</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ffffff;border:2px solid #e53935"></div>🚑 Ambulance</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ffd600"></div>↩ Turn Blinker</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">DQN ACTIONS</div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#4fc3f7"></div>
+          0 — GRANT NS RIGHT-OF-WAY
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#ff9800"></div>
+          1 — GRANT EW RIGHT-OF-WAY
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto">
+      <div class="section-title">ENVIRONMENT EFFECTS</div>
+      <div style="font-size:0.72rem; color:var(--text-dim); line-height:1.7">
+        <b style="color:var(--cyan)">Normal:</b> Full speed<br>
+        <b style="color:#4fc3f7">Rain:</b> 65% speed, delayed reactions<br>
+        <b style="color:#b0bec5">Fog:</b> 50% speed, cautious driving
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══════════════════ CANVAS ═══════════════════ -->
+  <main class="main-area">
+    <div>
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="simCanvas" width="600" height="600"></canvas>
+      </div>
+      <div class="status-bar paused" id="statusBar">
+        <span class="dot"></span>
+        <span id="statusText">PAUSED — Press START to begin</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══════════════════ RIGHT PANEL ═══════════════════ -->
+  <aside class="right-panel">
+
+    <div>
+      <div class="section-title">LIVE STATISTICS</div>
+      <div class="stat-grid">
+        <div class="stat-card green">
+          <div class="val" id="statCrossings">0</div>
+          <div class="lbl">CROSSINGS</div>
+        </div>
+        <div class="stat-card red">
+          <div class="val" id="statCollisions">0</div>
+          <div class="lbl">COLLISIONS</div>
+        </div>
+        <div class="stat-card cyan">
+          <div class="val" id="statSteps">0</div>
+          <div class="lbl">STEPS</div>
+        </div>
+        <div class="stat-card orange">
+          <div class="val" id="statVehicles">0</div>
+          <div class="lbl">ACTIVE</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">DQN AGENT STATUS</div>
+      <div class="ai-info">
+        <div class="ai-row">
+          <span class="key">Exploration (ε)</span>
+          <span class="val" id="aiEpsilon">1.0000</span>
+        </div>
+        <div class="epsilon-bar-wrap">
+          <div class="epsilon-bar" id="epsilonBar" style="width:100%"></div>
+        </div>
+        <div class="ai-row">
+          <span class="key">Memory Buffer</span>
+          <span class="val" id="aiMemory">0 / 10000</span>
+        </div>
+        <div class="ai-row">
+          <span class="key">Training Steps</span>
+          <span class="val" id="aiTrainSteps">0</span>
+        </div>
+        <div class="ai-row">
+          <span class="key">Loss</span>
+          <span class="val" id="aiLoss">—</span>
+        </div>
+        <div class="ai-row">
+          <span class="key">Right-of-Way</span>
+          <span class="val" id="aiROW" style="color:#00ff88">NS</span>
+        </div>
+        <div class="ai-row">
+          <span class="key">Step Reward</span>
+          <span class="val" id="aiReward">&mdash;</span>
+        </div>
+        <div class="ai-row">
+          <span class="key">Environment</span>
+          <span class="val" id="aiEnv">NORMAL</span>
+        </div>
+        <div class="ai-row" style="margin-top:6px">
+          <span class="key">Phase</span>
+          <span class="val" id="aiPhase" style="color:#ff9800">EXPLORING</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-title">REWARD HISTORY (LAST 200 STEPS)</div>
+      <canvas id="rewardChart" height="130"></canvas>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-title">EPISODE PERFORMANCE</div>
+      <canvas id="episodeChart" height="110"></canvas>
+    </div>
+
+    <div class="chart-box" style="padding:10px 12px">
+      <div class="section-title">LIVE ANALYTICS</div>
+      <div class="ai-info">
+        <div class="ai-row"><span class="key">Sim Time</span><span class="val" id="simTime" style="color:#ffe600">07:00</span></div>
+        <div class="ai-row"><span class="key">Near Misses</span><span class="val" id="nearMiss" style="color:#ff9800">0</span></div>
+        <div class="ai-row"><span class="key">Throughput/100</span><span class="val" id="throughput">0</span></div>
+        <div class="ai-row"><span class="key">Avg Wait (steps)</span><span class="val" id="avgWait">0</span></div>
+        <div class="ai-row"><span class="key">NS Congestion</span><span class="val" id="congNS" style="color:#00ff88">LOW</span></div>
+        <div class="ai-row"><span class="key">EW Congestion</span><span class="val" id="congEW" style="color:#00ff88">LOW</span></div>
+        <div class="ai-row"><span class="key">Queue N/S/E/W</span><span class="val" id="queueLens" style="font-size:0.62rem">0/0/0/0</span></div>
+        <div class="ai-row" id="emergRow" style="display:none">
+          <span class="key" style="color:#ff1744">🚑 EMERGENCY</span>
+          <span class="val" style="color:#ff1744">CORRIDOR OPEN</span>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══════════════════ FOOTER ═══════════════════ -->
+  <footer>
+    <span>AI TRAFFIC NEGOTIATION — DEEP Q-NETWORK v4</span>
+    <span>STATE: 8D | ACTIONS: {NS‑ROW, EW‑ROW} | TYPES: Car·Truck·Moto·Ambulance</span>
+    <span>VIT PUNE · AI COURSE PROJECT</span>
+  </footer>
+
+</div><!-- .app -->
+
+<div class="toast" id="toast"></div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- JAVASCRIPT                                                         -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<script>
+// ─────────────────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────────────────
+const canvas  = document.getElementById('simCanvas');
+const ctx     = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let isRunning  = false;
+let stepDelay  = 100;        // ms between simulation steps
+let frameCount = 0;
+let lastData   = null;
+
+// Chart data
+const MAX_REWARD_POINTS = 200;
+let rewardHistory = [];
+let episodeRewards = [];
+let episodeCols = [];
+
+// ─────────────────────────────────────────────────────────────────────
+//  Chart.js Setup
+// ─────────────────────────────────────────────────────────────────────
+const chartDefaults = {
+  responsive: true,
+  animation: { duration: 0 },
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { display: false },
+    y: {
+      grid: { color: 'rgba(26,48,80,0.8)' },
+      ticks: { color: '#6a8caf', font: { size: 9 } }
+    }
+  }
+};
+
+const rewardCtx = document.getElementById('rewardChart').getContext('2d');
+const rewardChart = new Chart(rewardCtx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      data: [],
+      borderColor: '#00e5ff',
+      backgroundColor: 'rgba(0,229,255,0.08)',
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: true,
+      tension: 0.3
+    }]
+  },
+  options: { ...chartDefaults }
+});
+
+const epCtx = document.getElementById('episodeChart').getContext('2d');
+const episodeChart = new Chart(epCtx, {
+  type: 'bar',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Avg Reward',
+      data: [],
+      backgroundColor: 'rgba(0,255,136,0.3)',
+      borderColor: '#00ff88',
+      borderWidth: 1,
+      borderRadius: 3
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      x: { display: false }
+    }
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────
+//  Canvas Drawing
+// ─────────────────────────────────────────────────────────────────────
+function drawScene(data) {
+  ctx.clearRect(0, 0, W, H);
+
+  // ── Background (off-road terrain) ──
+  const envColor = {
+    normal: '#0d2137',
+    rain:   '#0a1a2a',
+    fog:    '#1a1f2a'
+  }[data ? data.environment : 'normal'] || '#0d2137';
+  ctx.fillStyle = envColor;
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Grid lines (subtle) ──
+  ctx.strokeStyle = 'rgba(26,48,80,0.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= W; i += 50) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+  }
+
+  // ── Rain effect ──
+  if (data && data.environment === 'rain') {
+    ctx.strokeStyle = 'rgba(100,180,255,0.12)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 60; i++) {
+      const rx = (frameCount * 3 + i * 43) % W;
+      const ry = (frameCount * 6 + i * 67) % H;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 2, ry + 12);
+      ctx.stroke();
+    }
+  }
+
+  // ── Fog effect ──
+  if (data && data.environment === 'fog') {
+    const grad = ctx.createRadialGradient(W/2, H/2, 50, W/2, H/2, 350);
+    grad.addColorStop(0, 'rgba(180,195,210,0)');
+    grad.addColorStop(1, 'rgba(180,195,210,0.18)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── Roads ──
+  ctx.fillStyle = '#1c2035';
+  ctx.fillRect(250, 0,   100, H);   // Vertical road
+  ctx.fillRect(0,   250, W,   100); // Horizontal road
+
+  // ── Intersection box ──
+  ctx.fillStyle = '#222438';
+  ctx.fillRect(250, 250, 100, 100);
+
+  // ── ROW indicator: tint the active axis lanes ──
+  const row = data && data.right_of_way ? data.right_of_way : 'NS';
+  ctx.globalAlpha = 0.10;
+  ctx.fillStyle = row === 'NS' ? '#00e5ff' : '#ff9800';
+  if (row === 'NS') {
+    ctx.fillRect(250, 0, 50, 600);   // N lane
+    ctx.fillRect(300, 0, 50, 600);   // S lane
+  } else {
+    ctx.fillRect(0, 250, 600, 50);   // E lane
+    ctx.fillRect(0, 300, 600, 50);   // W lane
+  }
+  ctx.globalAlpha = 1.0;
+
+  // ROW label on intersection
+  ctx.fillStyle = row === 'NS' ? 'rgba(0,229,255,0.7)' : 'rgba(255,152,0,0.7)';
+  ctx.font = 'bold 9px Orbitron, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(row + ' GO', 300, 305);
+  ctx.textAlign = 'left';
+
+  // ── Road edges / kerbs ──
+  ctx.strokeStyle = 'rgba(0,229,255,0.15)';
+  ctx.lineWidth = 1.5;
+  // Vertical road edges
+  ctx.strokeRect(250, 0, 100, H);
+  // Horizontal road edges
+  ctx.strokeRect(0, 250, W, 100);
+
+  // ── Lane centre dashed lines ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.setLineDash([18, 14]);
+  ctx.lineWidth = 1.5;
+
+  // Vertical centre line (between N and S lanes)
+  ctx.beginPath();
+  ctx.moveTo(300, 0);   ctx.lineTo(300, 248);
+  ctx.moveTo(300, 352); ctx.lineTo(300, H);
+  ctx.stroke();
+
+  // Horizontal centre line
+  ctx.beginPath();
+  ctx.moveTo(0,   300); ctx.lineTo(248, 300);
+  ctx.moveTo(352, 300); ctx.lineTo(W,   300);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ── Stop lines ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 2.5;
+  // North stop line (approaching from top, at y=250)
+  ctx.beginPath(); ctx.moveTo(250, 250); ctx.lineTo(300, 250); ctx.stroke();
+  // South stop line (approaching from bottom, at y=350)
+  ctx.beginPath(); ctx.moveTo(300, 350); ctx.lineTo(350, 350); ctx.stroke();
+  // East stop line (approaching from right, at x=350)
+  ctx.beginPath(); ctx.moveTo(350, 250); ctx.lineTo(350, 300); ctx.stroke();
+  // West stop line (approaching from left, at x=250)
+  ctx.beginPath(); ctx.moveTo(250, 300); ctx.lineTo(250, 350); ctx.stroke();
+
+  // ── Intersection X pattern ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(250,250); ctx.lineTo(350,350); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(350,250); ctx.lineTo(250,350); ctx.stroke();
+
+  // ── Direction arrows on roads (arrow points in direction of travel) ──
+  drawArrow(ctx, 275, 180, 'N');  // N-lane: travels downward (South)
+  drawArrow(ctx, 325, 420, 'S');  // S-lane: travels upward   (North)
+  drawArrow(ctx, 420, 275, 'E');  // E-lane: travels leftward (West)
+  drawArrow(ctx, 180, 325, 'W');  // W-lane: travels rightward(East)
+
+  // ── Emergency siren overlay ──
+  if (data && data.emergency_active) {
+    const pulse = Math.sin(frameCount * 0.3) > 0;
+    ctx.fillStyle = pulse ? 'rgba(255,23,68,0.06)' : 'rgba(33,150,243,0.06)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.font = 'bold 11px Orbitron, monospace';
+    ctx.fillStyle = pulse ? '#ff1744' : '#2196f3';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚑 EMERGENCY VEHICLE — CORRIDOR ACTIVE', W/2, 20);
+    ctx.textAlign = 'left';
+  }
+
+  // ── Vehicles ──
+  if (data && data.vehicles) {
+    data.vehicles.forEach(v => drawVehicle(ctx, v));
+  }
+
+  // ── Collision flash indicator ──
+  if (data && data.collision_event) {
+    ctx.fillStyle = 'rgba(255,23,68,0.08)';
+    ctx.fillRect(250, 250, 100, 100);
+    ctx.strokeStyle = '#ff1744';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(250, 250, 100, 100);
+  }
+
+  // ── Step counter overlay ──
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(4, 4, 110, 22);
+  ctx.fillStyle = 'rgba(0,229,255,0.7)';
+  ctx.font = '11px Orbitron, monospace';
+  ctx.fillText(`STEP ${data ? data.step_count : 0}`, 10, 19);
+}
+
+function drawArrow(ctx, x, y, dir) {
+  // Arrow points in the direction of travel:
+  // N-lane travels South (down), S-lane travels North (up),
+  // E-lane travels West (left), W-lane travels East (right)
+  ctx.save();
+  ctx.translate(x, y);
+  // Rotation so the arrowhead points in travel direction
+  const rot = { N: Math.PI, S: 0, E: -Math.PI/2, W: Math.PI/2 };
+  ctx.rotate(rot[dir]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 10); ctx.lineTo(0, -10);
+  ctx.moveTo(0, -10); ctx.lineTo(-5, -3);
+  ctx.moveTo(0, -10); ctx.lineTo(5, -3);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Car body color palette (8 distinct colors by color_seed)
+const CAR_COLORS = [
+  '#29b6f6','#ef5350','#66bb6a','#ab47bc',
+  '#26c6da','#ff7043','#ec407a','#d4e157'
+];
+
+function drawVehicle(ctx, v) {
+  ctx.save();
+  ctx.translate(v.x, v.y);
+
+  // Rotation: use arc_angle if in arc, else direction-based
+  if (v.in_arc) {
+    ctx.rotate(v.arc_angle || 0);
+  } else {
+    const angles = { N: Math.PI, S: 0, E: -Math.PI/2, W: Math.PI/2 };
+    ctx.rotate(angles[v.direction] || 0);
+  }
+
+  const cw = v.px_w || 20, ch = v.px_h || 32;
+  const vtype = v.vtype || 'car';
+  const sOn = Math.sin(frameCount * 0.6) > 0;
+
+  // Glow
+  ctx.shadowBlur = 0;
+  if (v.collided) {
+    ctx.shadowColor = '#ff4444'; ctx.shadowBlur = 30;
+  } else if (vtype === 'ambulance') {
+    ctx.shadowColor = sOn ? '#ff1744' : '#2196f3'; ctx.shadowBlur = 35;
+  } else if (v.in_intersection) {
+    ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 10;
+  }
+
+  // ══ AMBULANCE ══ fully distinct: white + red cross + siren bar
+  if (vtype === 'ambulance') {
+    // White body with rounded corners
+    ctx.fillStyle = v.collided ? '#ff8a80' : '#ffffff';
+    roundRect(ctx, -cw/2, -ch/2, cw, ch, 5); ctx.fill();
+    // Bold red border
+    ctx.strokeStyle = '#c62828'; ctx.lineWidth = 3;
+    roundRect(ctx, -cw/2, -ch/2, cw, ch, 5); ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Red cross (vertical)
+    ctx.fillStyle = '#c62828';
+    ctx.fillRect(-2.5, -ch/2+6, 5, 13);
+    // Red cross (horizontal)
+    ctx.fillRect(-6, -ch/2+10, 12, 5);
+    // Siren light bar on top
+    ctx.fillStyle = '#222';
+    ctx.fillRect(-cw/2+2, -ch/2-5, cw-4, 5);
+    // Red dome
+    ctx.fillStyle = sOn ? '#ff1744' : '#880e0e';
+    ctx.shadowColor = sOn ? '#ff1744' : 'transparent';
+    ctx.shadowBlur = sOn ? 14 : 0;
+    ctx.beginPath(); ctx.arc(-cw/4, -ch/2-2.5, 3, 0, Math.PI*2); ctx.fill();
+    // Blue dome
+    ctx.fillStyle = sOn ? '#0d47a1' : '#1e88e5';
+    ctx.shadowColor = sOn ? 'transparent' : '#1e88e5';
+    ctx.shadowBlur = sOn ? 0 : 14;
+    ctx.beginPath(); ctx.arc(cw/4, -ch/2-2.5, 3, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    // Bright headlights
+    ctx.fillStyle = 'rgba(255,253,200,1)';
+    ctx.fillRect(-cw/2+2, -ch/2+1, 5, 3);
+    ctx.fillRect(cw/2-7, -ch/2+1, 5, 3);
+    // AMB label
+    ctx.fillStyle = '#c62828'; ctx.font = 'bold 5px Arial';
+    ctx.textAlign = 'center'; ctx.fillText('AMB', 0, ch/2-2); ctx.textAlign = 'left';
+    // Yellow chevron stripes on rear
+    ctx.strokeStyle = '#fdd835'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-cw/2+3, ch/2-5); ctx.lineTo(0, ch/2-8); ctx.lineTo(cw/2-3, ch/2-5); ctx.stroke();
+
+  // ══ TRUCK ══
+  } else if (vtype === 'truck') {
+    // Flatbed
+    ctx.fillStyle = '#90a4ae';
+    roundRect(ctx, -cw/2, ch*0.05, cw, ch*0.45, 2); ctx.fill();
+    // Cargo
+    ctx.fillStyle = '#607d8b';
+    roundRect(ctx, -cw/2+2, -ch/2+2, cw-4, ch*0.55, 3); ctx.fill();
+    // Cab
+    ctx.fillStyle = v.action === 0 ? '#455a64' : (v.action === 1 ? '#78909c' : '#546e7a');
+    roundRect(ctx, -cw/2+2, -ch/2, cw-4, ch*0.40, 4); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5;
+    roundRect(ctx, -cw/2, -ch/2, cw, ch, 3); ctx.stroke();
+    // Windshield
+    ctx.fillStyle = 'rgba(144,202,249,0.6)';
+    ctx.fillRect(-cw/2+4, -ch/2+3, cw-8, 7);
+    // Headlights
+    ctx.fillStyle = 'rgba(255,253,180,0.95)';
+    ctx.fillRect(-cw/2+2, -ch/2+1, 4, 3); ctx.fillRect(cw/2-6, -ch/2+1, 4, 3);
+    // Tail lights
+    ctx.fillStyle = 'rgba(255,50,50,0.95)';
+    ctx.fillRect(-cw/2+2, ch/2-4, 4, 3); ctx.fillRect(cw/2-6, ch/2-4, 4, 3);
+
+  // ══ MOTORCYCLE ══
+  } else if (vtype === 'motorcycle') {
+    const mCol = '#e040fb';
+    ctx.fillStyle = mCol;
+    roundRect(ctx, -cw/2, -ch/2+5, cw, ch-10, 3); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#6a0080'; ctx.lineWidth = 1;
+    roundRect(ctx, -cw/2, -ch/2+5, cw, ch-10, 3); ctx.stroke();
+    // Wheels
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.ellipse(0, -ch/2+5, cw/2, 3, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0,  ch/2-4, cw/2, 3, 0, 0, Math.PI*2); ctx.fill();
+    // Rider helmet
+    ctx.fillStyle = '#4a148c';
+    ctx.beginPath(); ctx.arc(0, -ch/2+4, cw/2+1, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(180,235,255,0.7)';
+    ctx.beginPath(); ctx.arc(-1, -ch/2+2, cw/3, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,253,180,0.95)';
+    ctx.fillRect(-2, -ch/2+1, 4, 2);
+
+  // ══ CAR ══ — unique color per vehicle via color_seed
+  } else {
+    let bodyColor;
+    if (v.collided) {
+      bodyColor = '#ff4444';
+    } else if (v.action === 0) {
+      // Waiting: darken the base color
+      bodyColor = '#ff6d00';
+    } else {
+      bodyColor = CAR_COLORS[(v.color_seed || 0) % CAR_COLORS.length];
+    }
+    ctx.fillStyle = bodyColor;
+    roundRect(ctx, -cw/2, -ch/2, cw, ch, 5); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.2;
+    roundRect(ctx, -cw/2, -ch/2, cw, ch, 5); ctx.stroke();
+    // Windshield
+    ctx.fillStyle = 'rgba(200,240,255,0.5)';
+    ctx.fillRect(-cw/2+3, -ch/2+3, cw-6, 8);
+    // Rear window
+    ctx.fillStyle = 'rgba(200,240,255,0.35)';
+    ctx.fillRect(-cw/2+3, ch/2-8, cw-6, 5);
+    // Headlights
+    ctx.fillStyle = v.action === 0 ? 'rgba(255,200,0,0.9)' : 'rgba(255,253,180,0.95)';
+    ctx.fillRect(-cw/2+2, -ch/2+1, 5, 3);
+    ctx.fillRect(cw/2-7, -ch/2+1, 5, 3);
+    // Tail lights
+    ctx.fillStyle = 'rgba(255,30,30,0.95)';
+    ctx.fillRect(-cw/2+2, ch/2-4, 5, 3);
+    ctx.fillRect(cw/2-7, ch/2-4, 5, 3);
+    // Roof panel detail
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.fillRect(-cw/2+4, -ch/2+12, cw-8, ch-22);
+  }
+
+  // ── Turn blinker indicators ──
+  if (v.turn_intent && v.turn_intent !== 'straight' && !v.turned) {
+    ctx.shadowBlur = 0;
+    const blinkOn = Math.sin(frameCount * 0.5) > 0;
+    if (blinkOn) {
+      ctx.fillStyle = '#ffd600';
+      ctx.shadowColor = '#ffd600'; ctx.shadowBlur = 6;
+      if (v.turn_intent === 'right') {
+        ctx.beginPath();
+        ctx.moveTo(cw/2+1, -2); ctx.lineTo(cw/2+6, 0); ctx.lineTo(cw/2+1, 2);
+        ctx.closePath(); ctx.fill();
+      } else if (v.turn_intent === 'left') {
+        ctx.beginPath();
+        ctx.moveTo(-cw/2-1, -2); ctx.lineTo(-cw/2-6, 0); ctx.lineTo(-cw/2-1, 2);
+        ctx.closePath(); ctx.fill();
+      } else if (v.turn_intent === 'uturn') {
+        ctx.beginPath();
+        ctx.arc(cw/2+4, 0, 4, -Math.PI*0.7, Math.PI*0.7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cw/2+4, 4); ctx.lineTo(cw/2+2, 7); ctx.lineTo(cw/2+6, 7);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  ctx.restore();
+}
+
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  API Calls
+// ─────────────────────────────────────────────────────────────────────
+async function fetchStep() {
+  try {
+    const resp = await fetch('/step');
+    if (!resp.ok) throw new Error('Network error');
+    return await resp.json();
+  } catch (e) {
+    console.error('Step error:', e);
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  Simulation Loop
+// ─────────────────────────────────────────────────────────────────────
+async function simLoop() {
+  if (!isRunning) return;
+
+  const data = await fetchStep();
+  if (data) {
+    lastData = data;
+    frameCount++;
+    drawScene(data);
+    updateUI(data);
+
+    // Collision flash on wrapper
+    const wrapper = document.getElementById('canvasWrapper');
+    if (data.collision_event) {
+      wrapper.classList.add('collision');
+      setTimeout(() => wrapper.classList.remove('collision'), 200);
+    }
+  }
+
+  if (isRunning) {
+    setTimeout(simLoop, stepDelay);
+  }
+}
+
+// Idle rendering loop (keeps animation going even when paused)
+function idleLoop() {
+  if (!isRunning) {
+    frameCount++;
+    drawScene(lastData);
+    requestAnimationFrame(idleLoop);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  UI Updates
+// ─────────────────────────────────────────────────────────────────────
+function updateUI(data) {
+  // Stats
+  setText('statCrossings', data.successful_crossings);
+  setText('statCollisions', data.collision_count);
+  setText('statSteps',      data.step_count);
+  setText('statVehicles',   data.vehicles ? data.vehicles.length : 0);
+
+  // AI info
+  const eps = parseFloat(data.epsilon || 1);
+  setText('aiEpsilon',    eps.toFixed(4));
+  setText('aiMemory',     `${data.memory_size || 0} / 10000`);
+  setText('aiTrainSteps', data.train_steps || 0);
+  setText('aiLoss',       data.loss > 0 ? data.loss.toFixed(5) : '—');
+  setText('aiReward',     data.step_reward > 0 ? '+' + data.step_reward.toFixed(2)
+                         : data.step_reward ? data.step_reward.toFixed(2) : '—');
+  setText('aiEnv',    (data.environment || 'normal').toUpperCase());
+
+  // Right-of-way indicator
+  const row = data.right_of_way || 'NS';
+  const rowEl = document.getElementById('aiROW');
+  if (rowEl) { rowEl.textContent = row; rowEl.style.color = row === 'NS' ? '#00e5ff' : '#ff9800'; }
+
+  // Analytics
+  setText('simTime',    data.sim_time || '07:00');
+  setText('nearMiss',   data.near_miss_count || 0);
+  setText('throughput', data.throughput_rate || 0);
+  setText('avgWait',    data.avg_wait_time || 0);
+  const q = data.queue_lengths || {N:0,S:0,E:0,W:0};
+  setText('queueLens', `${q.N}/${q.S}/${q.E}/${q.W}`);
+  if (data.congestion) {
+    const nsC = data.congestion.NS || 0, ewC = data.congestion.EW || 0;
+    const lvl = c => c < 0.35 ? 'LOW' : c < 0.7 ? 'MED' : 'HIGH';
+    const col = c => c < 0.35 ? '#00ff88' : c < 0.7 ? '#ff9800' : '#ff1744';
+    const cNS = document.getElementById('congNS'), cEW = document.getElementById('congEW');
+    if(cNS){cNS.textContent=lvl(nsC);cNS.style.color=col(nsC);}
+    if(cEW){cEW.textContent=lvl(ewC);cEW.style.color=col(ewC);}
+  }
+  const eRow = document.getElementById('emergRow');
+  if(eRow) eRow.style.display = data.emergency_active ? 'flex' : 'none';
+
+  // Training phase indicator
+  const phase = eps > 0.5 ? 'EXPLORING' : eps > 0.15 ? 'LEARNING' : 'OPTIMISING';
+  const phaseColor = eps > 0.5 ? '#ff9800' : eps > 0.15 ? '#00e5ff' : '#00ff88';
+  const phaseEl = document.getElementById('aiPhase');
+  if (phaseEl) { phaseEl.textContent = phase; phaseEl.style.color = phaseColor; }
+
+  document.getElementById('epsilonBar').style.width = (eps * 100) + '%';
+
+  // Status bar
+  const bar  = document.getElementById('statusBar');
+  const txt  = document.getElementById('statusText');
+  bar.className = 'status-bar running';
+  txt.textContent = `SIMULATING — STEP ${data.step_count}`;
+
+  // Reward chart
+  if (data.reward_history && data.reward_history.length > 0) {
+    rewardHistory = data.reward_history;
+    rewardChart.data.labels   = rewardHistory.map((_, i) => i);
+    rewardChart.data.datasets[0].data = rewardHistory;
+    rewardChart.update();
+  }
+
+  // Episode chart
+  if (data.episode_rewards && data.episode_rewards.length > 0) {
+    episodeChart.data.labels   = data.episode_rewards.map((_, i) => `E${i+1}`);
+    episodeChart.data.datasets[0].data = data.episode_rewards;
+    episodeChart.update();
+  }
+}
+
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  Controls
+// ─────────────────────────────────────────────────────────────────────
+function toggleSim() {
+  isRunning = !isRunning;
+  const btn   = document.getElementById('btnStart');
+  const icon  = document.getElementById('startIcon');
+  const label = document.getElementById('startLabel');
+  const bar   = document.getElementById('statusBar');
+  const txt   = document.getElementById('statusText');
+
+  if (isRunning) {
+    btn.classList.add('active');
+    icon.textContent  = '⏸';
+    label.textContent = 'PAUSE';
+    bar.className  = 'status-bar running';
+    txt.textContent = 'SIMULATING…';
+    simLoop();
+    showToast('SIMULATION STARTED');
+  } else {
+    btn.classList.remove('active');
+    icon.textContent  = '▶';
+    label.textContent = 'START';
+    bar.className  = 'status-bar paused';
+    txt.textContent = 'PAUSED';
+    idleLoop();
+    showToast('PAUSED');
+  }
+}
+
+async function resetSim() {
+  const wasRunning = isRunning;
+  isRunning = false;
+  await fetch('/reset', { method: 'POST' });
+  lastData = null;
+  drawScene(null);
+  setText('statCrossings', 0);
+  setText('statCollisions', 0);
+  setText('statSteps', 0);
+  setText('statVehicles', 0);
+  showToast('SIMULATION RESET');
+  if (wasRunning) { isRunning = true; simLoop(); }
+}
+
+async function fullReset() {
+  isRunning = false;
+  await fetch('/reset_agent', { method: 'POST' });
+  lastData = null;
+  drawScene(null);
+  rewardHistory = []; episodeRewards = [];
+  rewardChart.data.labels = []; rewardChart.data.datasets[0].data = [];
+  episodeChart.data.labels = []; episodeChart.data.datasets[0].data = [];
+  rewardChart.update(); episodeChart.update();
+  // Reset UI labels
+  ['statCrossings','statCollisions','statSteps','statVehicles'].forEach(id => setText(id, 0));
+  setText('aiEpsilon','1.0000'); setText('aiMemory','0 / 5000');
+  setText('aiTrainSteps','0'); setText('aiLoss','—'); setText('aiReward','—');
+  document.getElementById('epsilonBar').style.width = '100%';
+  document.getElementById('btnStart').classList.remove('active');
+  document.getElementById('startIcon').textContent = '▶';
+  document.getElementById('startLabel').textContent = 'START';
+  document.getElementById('statusBar').className = 'status-bar paused';
+  document.getElementById('statusText').textContent = 'FULL RESET — Agent restarted';
+  showToast('FULL RESET — AGENT RESTARTED');
+}
+
+async function setEnv(env) {
+  document.querySelectorAll('.env-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`[data-env="${env}"]`).classList.add('active');
+  await fetch('/set_environment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ environment: env })
+  });
+  showToast(`ENVIRONMENT: ${env.toUpperCase()}`);
+}
+
+function updateSpeed(val) {
+  stepDelay = parseInt(val);
+  document.getElementById('speedLabel').textContent = val + ' ms';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  Initialise
+// ─────────────────────────────────────────────────────────────────────
+drawScene(null);  // draw empty intersection immediately
+idleLoop();       // start idle animation
+
+// Ping health check on load
+fetch('/health').then(r => r.json()).then(d => {
+  console.log('Backend connected:', d);
+}).catch(() => {
+  showToast('⚠ BACKEND NOT FOUND — Run main.py first');
+});
+</script>
+</body>
+</html>
